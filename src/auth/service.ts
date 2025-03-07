@@ -175,3 +175,5 @@ async function revokeAllUserTokens(userId: string): Promise<void> {
     [userId]
   );
 }
+
+// helper: revokeAllUserTokens called on reuse detection to invalidate all sessions
