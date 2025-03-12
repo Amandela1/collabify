@@ -291,3 +291,5 @@ export async function getTaskOrThrow(taskId: string): Promise<Record<string, unk
   if (result.rows.length === 0) throw new NotFoundError('Task', taskId);
   return result.rows[0];
 }
+
+// role guards: admin cannot modify other admins, owner role is unassignable
