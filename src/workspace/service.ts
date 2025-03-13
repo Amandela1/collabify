@@ -293,3 +293,5 @@ export async function getTaskOrThrow(taskId: string): Promise<Record<string, unk
 }
 
 // role guards: admin cannot modify other admins, owner role is unassignable
+
+// project status: active | archived — list returns only active by default
