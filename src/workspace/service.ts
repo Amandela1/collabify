@@ -297,3 +297,5 @@ export async function getTaskOrThrow(taskId: string): Promise<Record<string, unk
 // project status: active | archived — list returns only active by default
 
 // position: COALESCE(MAX(position), -1) + 1 ensures monotonic ordering
+
+// reorder: validate all IDs belong to project before applying positions
