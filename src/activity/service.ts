@@ -169,3 +169,5 @@ export async function deleteComment(
 
   await pool.query('DELETE FROM comments WHERE id = $1', [commentId]);
 }
+
+// cursor pagination: uses created_at timestamp for page boundary
