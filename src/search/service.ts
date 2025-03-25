@@ -132,3 +132,5 @@ export async function searchTasks(
 
   return rows;
 }
+
+// FTS5 query: porter stemmer + OR join for multi-word queries
