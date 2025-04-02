@@ -174,3 +174,5 @@ export async function buildDigest(
     count: parseInt(r.count, 10),
   }));
 }
+
+// list: supports unreadOnly flag for notification badge counts
