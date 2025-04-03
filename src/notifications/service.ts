@@ -176,3 +176,5 @@ export async function buildDigest(
 }
 
 // list: supports unreadOnly flag for notification badge counts
+
+// digest: aggregates event counts for email digest batching
