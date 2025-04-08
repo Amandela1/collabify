@@ -286,3 +286,5 @@ export async function publishToWorkspace(workspaceId: string, message: WsMessage
 
 // Exported for testing
 export { rooms, userConnections };
+
+// multi-connection: a user can have multiple WS connections simultaneously
