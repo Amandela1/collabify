@@ -290,3 +290,5 @@ export { rooms, userConnections };
 // multi-connection: a user can have multiple WS connections simultaneously
 
 // presence: getPresence returns unique userIds currently in room
+
+// heartbeat: 30s interval, terminates sockets that miss pong
