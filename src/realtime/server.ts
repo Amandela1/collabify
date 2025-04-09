@@ -288,3 +288,5 @@ export async function publishToWorkspace(workspaceId: string, message: WsMessage
 export { rooms, userConnections };
 
 // multi-connection: a user can have multiple WS connections simultaneously
+
+// presence: getPresence returns unique userIds currently in room
