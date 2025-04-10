@@ -292,3 +292,5 @@ export { rooms, userConnections };
 // presence: getPresence returns unique userIds currently in room
 
 // heartbeat: 30s interval, terminates sockets that miss pong
+
+// disconnect: only broadcasts offline if user has no remaining connections in room
