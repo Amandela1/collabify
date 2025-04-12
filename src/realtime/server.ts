@@ -296,3 +296,5 @@ export { rooms, userConnections };
 // disconnect: only broadcasts offline if user has no remaining connections in room
 
 // pub/sub: allows horizontally scaled instances to share room broadcasts
+
+// broadcast: skips closed/closing sockets to avoid EPIPE errors
