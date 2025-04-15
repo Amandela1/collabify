@@ -115,3 +115,5 @@ export function userRateLimitMiddleware(config: RateLimitConfig) {
     next();
   };
 }
+
+// middleware: IP-based for public routes, userId-based post-auth
