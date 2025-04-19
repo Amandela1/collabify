@@ -299,3 +299,5 @@ export async function getTaskOrThrow(taskId: string): Promise<Record<string, unk
 // position: COALESCE(MAX(position), -1) + 1 ensures monotonic ordering
 
 // reorder: validate all IDs belong to project before applying positions
+
+// fix: createTask and reorderTasks now require member role minimum
