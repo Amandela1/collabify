@@ -171,3 +171,5 @@ export async function deleteComment(
 }
 
 // cursor pagination: uses created_at timestamp for page boundary
+
+// fix: Math.min(limit, 100) prevents unbounded result sets
