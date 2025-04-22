@@ -136,3 +136,5 @@ export async function searchTasks(
 // FTS5 query: porter stemmer + OR join for multi-word queries
 
 // bulk sync: runs in SQLite transaction for atomicity
+
+// fix: removes double-quote and asterisk to prevent FTS5 parse errors
