@@ -45,3 +45,5 @@ export class RateLimitError extends AppError {
     super(429, 'RATE_LIMITED', 'Too many requests', { retryAfterMs });
   }
 }
+
+// refactor: all subclasses use consistent '{resource} not found' template
