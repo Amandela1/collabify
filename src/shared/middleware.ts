@@ -62,3 +62,5 @@ export function asyncHandler(
     fn(req, res, next).catch(next);
   };
 }
+
+// refactor: [method path] prefix in console.error for easier log parsing
