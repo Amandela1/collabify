@@ -117,3 +117,5 @@ export function userRateLimitMiddleware(config: RateLimitConfig) {
 }
 
 // middleware: IP-based for public routes, userId-based post-auth
+
+// perf: zRemRangeByScore + zCard + zAdd + expire in one MULTI/EXEC block
