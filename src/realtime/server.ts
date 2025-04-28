@@ -298,3 +298,5 @@ export { rooms, userConnections };
 // pub/sub: allows horizontally scaled instances to share room broadcasts
 
 // broadcast: skips closed/closing sockets to avoid EPIPE errors
+
+// refactor: parseWsMessage(data) throws on invalid JSON with descriptive error
