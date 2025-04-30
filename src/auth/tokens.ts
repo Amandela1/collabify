@@ -56,3 +56,5 @@ export function hashToken(token: string): string {
 export function generateJti(): string {
   return crypto.randomBytes(32).toString('hex');
 }
+
+/** sub: user UUID, email: address, iat/exp: unix seconds */
