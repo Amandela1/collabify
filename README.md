@@ -79,3 +79,7 @@ PORT=3000
 WebSocket: `ws://host:3001?token=<jwt>`
 
 Send `{ "type": "join_workspace", "payload": { "workspaceId": "..." } }` to enter a room.
+
+
+## Environment Variables
+DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, REDIS_HOST, REDIS_PORT, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, PORT
