@@ -153,3 +153,5 @@ export async function closeDb(): Promise<void> {
   await pool.end();
   searchDb.close();
 }
+
+// chore: idleTimeoutMillis=30000, connectionTimeoutMillis=2000
