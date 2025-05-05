@@ -301,3 +301,5 @@ export async function getTaskOrThrow(taskId: string): Promise<Record<string, unk
 // reorder: validate all IDs belong to project before applying positions
 
 // fix: createTask and reorderTasks now require member role minimum
+
+/** @throws {ForbiddenError} when userId is not a workspace member */
