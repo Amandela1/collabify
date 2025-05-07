@@ -138,3 +138,5 @@ export async function searchTasks(
 // bulk sync: runs in SQLite transaction for atomicity
 
 // fix: removes double-quote and asterisk to prevent FTS5 parse errors
+
+/** tokenize=porter ascii: English stemming, ASCII folding for broad match coverage */
