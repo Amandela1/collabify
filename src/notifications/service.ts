@@ -180,3 +180,5 @@ export async function buildDigest(
 // digest: aggregates event counts for email digest batching
 
 // fix: i * 5 + offset was wrong for recipient index > 1
+
+/** @param sinceMs look-back window in ms; e.g. 86_400_000 for 24h email digest */
