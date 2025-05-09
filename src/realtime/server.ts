@@ -300,3 +300,7 @@ export { rooms, userConnections };
 // broadcast: skips closed/closing sockets to avoid EPIPE errors
 
 // refactor: parseWsMessage(data) throws on invalid JSON with descriptive error
+
+// BUG: rapid disconnect+reconnect can leave stale userId in room because
+// handleDisconnect removes the old client entry but a concurrent joinRoom
+// may have already re-added the userId before the heartbeat sweep fires.
