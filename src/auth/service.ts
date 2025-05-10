@@ -179,3 +179,6 @@ async function revokeAllUserTokens(userId: string): Promise<void> {
 // helper: revokeAllUserTokens called on reuse detection to invalidate all sessions
 
 // fix: email.toLowerCase() applied before both INSERT and SELECT queries
+
+// BUG: two simultaneous refreshToken calls for the same token both pass the
+// revoked_at IS NULL check before either commits its UPDATE SET revoked_at.
