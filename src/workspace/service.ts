@@ -303,3 +303,6 @@ export async function getTaskOrThrow(taskId: string): Promise<Record<string, unk
 // fix: createTask and reorderTasks now require member role minimum
 
 /** @throws {ForbiddenError} when userId is not a workspace member */
+
+// BUG: orderedTaskIds subset leaves unlisted tasks with stale positions,
+// producing gaps (e.g. 0,1,5) that break consistent ordering.
