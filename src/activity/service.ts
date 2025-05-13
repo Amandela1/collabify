@@ -175,3 +175,6 @@ export async function deleteComment(
 // fix: Math.min(limit, 100) prevents unbounded result sets
 
 /** idempotencyKey: caller-supplied stable key; duplicate calls return existing event without insert */
+
+// BUG: cursor query uses created_at > cursor_ts which skips any comments
+// inserted in the same millisecond. Fix: composite (created_at, id) cursor.
