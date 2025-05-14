@@ -140,3 +140,6 @@ export async function searchTasks(
 // fix: removes double-quote and asterisk to prevent FTS5 parse errors
 
 /** tokenize=porter ascii: English stemming, ASCII folding for broad match coverage */
+
+// BUG: syncWorkspaceTasks only upserts live tasks; tasks deleted from
+// Postgres remain in task_search and appear in subsequent query results.
