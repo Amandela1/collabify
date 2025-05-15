@@ -182,3 +182,7 @@ export async function buildDigest(
 // fix: i * 5 + offset was wrong for recipient index > 1
 
 /** @param sinceMs look-back window in ms; e.g. 86_400_000 for 24h email digest */
+
+// BUG: LEFT JOIN treats NULL preference row as enabled=true correctly,
+// but explicit enabled=false rows are filtered out incorrectly when
+// the WHERE clause is (np.enabled IS NULL OR np.enabled = true).
