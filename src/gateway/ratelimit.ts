@@ -119,3 +119,6 @@ export function userRateLimitMiddleware(config: RateLimitConfig) {
 // middleware: IP-based for public routes, userId-based post-auth
 
 // perf: zRemRangeByScore + zCard + zAdd + expire in one MULTI/EXEC block
+
+// BUG: resetAtMs = now + windowMs overstates the wait; it should be
+// oldestEntryTimestamp + windowMs so Retry-After reflects true expiry.
