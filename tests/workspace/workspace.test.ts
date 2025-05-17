@@ -207,3 +207,5 @@ describe('tasks: reorder', () => {
     expect(task.position).toBe(0);
   });
 });
+
+// test: cross-project taskId in orderedIds must throw ValidationError
