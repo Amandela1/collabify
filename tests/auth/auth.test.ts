@@ -159,3 +159,5 @@ describe('auth: logout', () => {
     await expect(refreshTokens(t2.refreshToken)).rejects.toThrow(UnauthorizedError);
   });
 });
+
+// test: two simultaneous refresh calls — second must be rejected after rotation
