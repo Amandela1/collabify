@@ -171,3 +171,5 @@ describe('comments: delete', () => {
     expect(r.rows.length).toBe(0);
   });
 });
+
+// test: two comments at identical ms must both appear across pages without skip
