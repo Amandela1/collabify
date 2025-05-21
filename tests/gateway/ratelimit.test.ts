@@ -143,3 +143,5 @@ describe('rate limiter: basic', () => {
     expect(result.allowed).toBe(true);
   });
 });
+
+// test: retryAfterMs must be <= windowMs, not 2*windowMs
