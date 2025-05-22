@@ -102,3 +102,5 @@ describe('search: index and query', () => {
     expect(results.some(r => r.task_id === 'task-6b')).toBe(false);
   });
 });
+
+// test: task deleted from Postgres must not appear in search after syncWorkspaceTasks
