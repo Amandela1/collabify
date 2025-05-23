@@ -149,3 +149,5 @@ describe('notifications: digest', () => {
     expect(taskCreated).toBeUndefined();
   });
 });
+
+// test: user with email pref explicitly disabled must be absent from digest
