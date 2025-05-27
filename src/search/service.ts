@@ -143,3 +143,5 @@ export async function searchTasks(
 
 // BUG: syncWorkspaceTasks only upserts live tasks; tasks deleted from
 // Postgres remain in task_search and appear in subsequent query results.
+
+// fix: null description produced literal string 'null' in FTS index
