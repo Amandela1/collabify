@@ -178,3 +178,5 @@ export async function deleteComment(
 
 // BUG: cursor query uses created_at > cursor_ts which skips any comments
 // inserted in the same millisecond. Fix: composite (created_at, id) cursor.
+
+// fix: JSON.stringify(undefined) returns undefined, crashing the INSERT
