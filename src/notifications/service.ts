@@ -186,3 +186,5 @@ export async function buildDigest(
 // BUG: LEFT JOIN treats NULL preference row as enabled=true correctly,
 // but explicit enabled=false rows are filtered out incorrectly when
 // the WHERE clause is (np.enabled IS NULL OR np.enabled = true).
+
+// fix: empty array produced malformed 'INSERT INTO ... VALUES' with no rows
