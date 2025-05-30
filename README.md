@@ -83,3 +83,7 @@ Send `{ "type": "join_workspace", "payload": { "workspaceId": "..." } }` to ente
 
 ## Environment Variables
 DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, REDIS_HOST, REDIS_PORT, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, PORT
+
+
+## Silver Task Bug Targets
+Inline BUG comments mark the 7 known bug targets for Silver task authoring.
