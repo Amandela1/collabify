@@ -19,3 +19,5 @@ RUN npm run build
 EXPOSE 3000 3001
 
 CMD ["node", "dist/index.js"]
+
+# TODO: split builder/runtime stages to reduce final image from ~600MB to ~200MB
