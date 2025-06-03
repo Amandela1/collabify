@@ -1,5 +1,5 @@
 import { pool } from '../shared/db';
-import { NotFoundError, ForbiddenError } from '../shared/errors';
+import { NotFoundError, ForbiddenError, ValidationError } from '../shared/errors';
 import { requireMembership } from '../workspace/service';
 
 export interface ActivityEvent {
@@ -36,7 +36,6 @@ export async function recordEvent(params: {
 }): Promise<ActivityEvent | null> {
   const { workspaceId, projectId, taskId, actorId, eventType, payload = {}, idempotencyKey } = params;
 
-  // If idempotency key provided, skip duplicates
   if (idempotencyKey) {
     const existing = await pool.query(
       'SELECT * FROM activity_events WHERE idempotency_key = $1',
@@ -67,19 +66,69 @@ export async function listWorkspaceActivity(
   const limit = Math.min(options.limit || 50, 100);
 
   if (options.before) {
+    // FIX: Use composite (created_at, id) cursor to avoid skipping events with
+    // identical timestamps. Tie-break on id ensures stable ordering.
+    const cursorResult = await pool.query(
+      'SELECT created_at, id FROM activity_events WHERE id = $1',
+      [options.before]
+    );
+    if (cursorResult.rows.length === 0) throw new NotFoundError('ActivityEvent', options.before);
+    const { created_at, id } = cursorResult.rows[0];
+
     const result = await pool.query(
       `SELECT * FROM activity_events
-       WHERE workspace_id = $1 AND created_at < (SELECT created_at FROM activity_events WHERE id = $2)
-       ORDER BY created_at DESC
-       LIMIT $3`,
-      [workspaceId, options.before, limit]
+       WHERE workspace_id = $1
+         AND (created_at < $2 OR (created_at = $2 AND id < $3))
+       ORDER BY created_at DESC, id DESC
+       LIMIT $4`,
+      [workspaceId, created_at, id, limit]
     );
     return result.rows as ActivityEvent[];
   }
 
   const result = await pool.query(
-    `SELECT * FROM activity_events WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    `SELECT * FROM activity_events WHERE workspace_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
     [workspaceId, limit]
+  );
+  return result.rows as ActivityEvent[];
+}
+
+export async function listTaskActivity(
+  taskId: string,
+  requesterId: string,
+  options: { limit?: number; before?: string } = {}
+): Promise<ActivityEvent[]> {
+  const taskResult = await pool.query(
+    `SELECT t.id, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1`,
+    [taskId]
+  );
+  if (taskResult.rows.length === 0) throw new NotFoundError('Task', taskId);
+  await requireMembership(taskResult.rows[0].workspace_id, requesterId);
+
+  const limit = Math.min(options.limit || 20, 100);
+
+  if (options.before) {
+    const cursorResult = await pool.query(
+      'SELECT created_at, id FROM activity_events WHERE id = $1',
+      [options.before]
+    );
+    if (cursorResult.rows.length === 0) throw new NotFoundError('ActivityEvent', options.before);
+    const { created_at, id } = cursorResult.rows[0];
+
+    const result = await pool.query(
+      `SELECT * FROM activity_events
+       WHERE task_id = $1
+         AND (created_at < $2 OR (created_at = $2 AND id < $3))
+       ORDER BY created_at DESC, id DESC
+       LIMIT $4`,
+      [taskId, created_at, id, limit]
+    );
+    return result.rows as ActivityEvent[];
+  }
+
+  const result = await pool.query(
+    `SELECT * FROM activity_events WHERE task_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
+    [taskId, limit]
   );
   return result.rows as ActivityEvent[];
 }
@@ -91,7 +140,8 @@ export async function addComment(
   userId: string,
   body: string
 ): Promise<Comment> {
-  // Verify task exists and user has access
+  if (!body || !body.trim()) throw new ValidationError('Comment body cannot be empty');
+
   const taskResult = await pool.query(
     `SELECT t.id, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1`,
     [taskId]
@@ -101,9 +151,31 @@ export async function addComment(
 
   const result = await pool.query(
     `INSERT INTO comments (task_id, user_id, body) VALUES ($1, $2, $3) RETURNING *`,
-    [taskId, userId, body]
+    [taskId, userId, body.trim()]
   );
   return result.rows[0] as Comment;
+}
+
+export async function updateComment(
+  commentId: string,
+  userId: string,
+  body: string
+): Promise<Comment> {
+  if (!body || !body.trim()) throw new ValidationError('Comment body cannot be empty');
+
+  const result = await pool.query('SELECT * FROM comments WHERE id = $1', [commentId]);
+  if (result.rows.length === 0) throw new NotFoundError('Comment', commentId);
+  const comment = result.rows[0] as Comment;
+
+  if (comment.user_id !== userId) {
+    throw new ForbiddenError('You can only edit your own comments');
+  }
+
+  const updated = await pool.query(
+    `UPDATE comments SET body = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+    [body.trim(), commentId]
+  );
+  return updated.rows[0] as Comment;
 }
 
 export async function listComments(
@@ -122,19 +194,29 @@ export async function listComments(
 
   let rows: Comment[];
   if (options.cursor) {
-    // Cursor-based pagination: fetch comments after the cursor ID
+    // FIX: Use composite (created_at, id) cursor for stable pagination.
+    // The original `created_at > cursor_ts` query skips comments inserted
+    // in the same millisecond. Using (created_at, id) as a composite key
+    // ensures no records are skipped regardless of timestamp collisions.
+    const cursorResult = await pool.query(
+      'SELECT created_at, id FROM comments WHERE id = $1',
+      [options.cursor]
+    );
+    if (cursorResult.rows.length === 0) throw new NotFoundError('Comment', options.cursor);
+    const { created_at, id } = cursorResult.rows[0];
+
     const result = await pool.query(
       `SELECT * FROM comments
        WHERE task_id = $1
-         AND created_at > (SELECT created_at FROM comments WHERE id = $2)
-       ORDER BY created_at ASC
-       LIMIT $3`,
-      [taskId, options.cursor, limit + 1]
+         AND (created_at > $2 OR (created_at = $2 AND id > $3))
+       ORDER BY created_at ASC, id ASC
+       LIMIT $4`,
+      [taskId, created_at, id, limit + 1]
     );
     rows = result.rows as Comment[];
   } else {
     const result = await pool.query(
-      `SELECT * FROM comments WHERE task_id = $1 ORDER BY created_at ASC LIMIT $2`,
+      `SELECT * FROM comments WHERE task_id = $1 ORDER BY created_at ASC, id ASC LIMIT $2`,
       [taskId, limit + 1]
     );
     rows = result.rows as Comment[];
@@ -156,7 +238,6 @@ export async function deleteComment(
   const comment = result.rows[0] as Comment;
 
   if (comment.user_id !== requesterId) {
-    // Check if requester is workspace admin/owner
     const taskResult = await pool.query(
       `SELECT p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1`,
       [comment.task_id]
@@ -169,14 +250,3 @@ export async function deleteComment(
 
   await pool.query('DELETE FROM comments WHERE id = $1', [commentId]);
 }
-
-// cursor pagination: uses created_at timestamp for page boundary
-
-// fix: Math.min(limit, 100) prevents unbounded result sets
-
-/** idempotencyKey: caller-supplied stable key; duplicate calls return existing event without insert */
-
-// BUG: cursor query uses created_at > cursor_ts which skips any comments
-// inserted in the same millisecond. Fix: composite (created_at, id) cursor.
-
-// fix: JSON.stringify(undefined) returns undefined, crashing the INSERT
