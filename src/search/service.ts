@@ -20,12 +20,6 @@ export interface IndexEntry {
 
 // ─── Indexing ─────────────────────────────────────────────────────────────────
 
-const upsertStmt = searchDb.prepare(`
-  INSERT INTO task_search (task_id, project_id, workspace_id, title, description)
-  VALUES (@taskId, @projectId, @workspaceId, @title, @description)
-  ON CONFLICT DO NOTHING
-`);
-
 const deleteStmt = searchDb.prepare(`
   DELETE FROM task_search WHERE task_id = @taskId
 `);
@@ -73,8 +67,26 @@ export async function syncWorkspaceTasks(workspaceId: string): Promise<number> {
     [workspaceId]
   );
 
+  // FIX: Collect all live task IDs from Postgres, then delete any FTS entries
+  // that no longer exist. The original code only upserted live tasks, leaving
+  // deleted tasks in the index where they'd appear in future search results.
+  const liveIds = new Set(result.rows.map((r) => r.id as string));
+
+  const staleRows = searchDb.prepare(
+    `SELECT task_id FROM task_search WHERE workspace_id = @workspaceId`
+  ).all({ workspaceId }) as { task_id: string }[];
+
+  const staleIds = staleRows.map((r) => r.task_id).filter((id) => !liveIds.has(id));
+
   let synced = 0;
-  const bulkIndex = searchDb.transaction((tasks: typeof result.rows) => {
+  const bulkSync = searchDb.transaction((tasks: typeof result.rows) => {
+    // Remove stale entries first
+    for (const staleId of staleIds) {
+      deleteStmt.run({ taskId: staleId });
+      searchDb.prepare('DELETE FROM search_sync WHERE task_id = @taskId').run({ taskId: staleId });
+    }
+
+    // Upsert all live tasks
     for (const task of tasks) {
       deleteStmt.run({ taskId: task.id });
       reinsertStmt.run({
@@ -88,7 +100,7 @@ export async function syncWorkspaceTasks(workspaceId: string): Promise<number> {
       synced++;
     }
   });
-  bulkIndex(result.rows);
+  bulkSync(result.rows);
   return synced;
 }
 
@@ -115,8 +127,8 @@ export async function searchTasks(
   const limit = Math.min(options.limit || 20, 100);
   const offset = options.offset || 0;
 
-  // Sanitize query for FTS5
-  const sanitized = query.trim().replace(/["*]/g, '').split(/\s+/).filter(Boolean).join(' OR ');
+  // Sanitize query for FTS5: strip special chars, join terms with OR
+  const sanitized = query.trim().replace(/[\"*\(\)\[\]^~]/g, '').split(/\s+/).filter(Boolean).join(' OR ');
   if (!sanitized) return [];
 
   const rows = searchStmt.all({
@@ -133,15 +145,17 @@ export async function searchTasks(
   return rows;
 }
 
-// FTS5 query: porter stemmer + OR join for multi-word queries
+export async function getIndexStats(workspaceId: string): Promise<{ total: number; lastSyncedAt: number | null }> {
+  const total = (searchDb.prepare(
+    'SELECT COUNT(*) as count FROM task_search WHERE workspace_id = @workspaceId'
+  ).get({ workspaceId }) as { count: number }).count;
 
-// bulk sync: runs in SQLite transaction for atomicity
+  const syncRow = searchDb.prepare(
+    `SELECT MAX(s.synced_at) as last_synced
+     FROM search_sync s
+     JOIN task_search ts ON ts.task_id = s.task_id
+     WHERE ts.workspace_id = @workspaceId`
+  ).get({ workspaceId }) as { last_synced: number | null };
 
-// fix: removes double-quote and asterisk to prevent FTS5 parse errors
-
-/** tokenize=porter ascii: English stemming, ASCII folding for broad match coverage */
-
-// BUG: syncWorkspaceTasks only upserts live tasks; tasks deleted from
-// Postgres remain in task_search and appear in subsequent query results.
-
-// fix: null description produced literal string 'null' in FTS index
+  return { total, lastSyncedAt: syncRow?.last_synced ?? null };
+}
