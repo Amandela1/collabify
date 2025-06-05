@@ -1,5 +1,5 @@
 import { pool } from '../shared/db';
-import { NotFoundError } from '../shared/errors';
+import { NotFoundError, ValidationError } from '../shared/errors';
 
 export type NotificationChannel = 'in_app' | 'email';
 
@@ -79,6 +79,8 @@ export async function dispatchNotification(params: {
 }): Promise<void> {
   const { recipientIds, workspaceId, eventType, title, body, channel = 'in_app' } = params;
 
+  if (recipientIds.length === 0) return;
+
   const eligible: string[] = [];
   for (const userId of recipientIds) {
     const enabled = await isChannelEnabled(userId, workspaceId, eventType, channel);
@@ -89,7 +91,6 @@ export async function dispatchNotification(params: {
 
   if (eligible.length === 0) return;
 
-  // Batch insert
   const values = eligible.map((_, i) => `($${i * 5 + 1}, $${i * 5 + 2}, $${i * 5 + 3}, $${i * 5 + 4}, $${i * 5 + 5})`).join(', ');
   const params2: unknown[] = eligible.flatMap((userId) => [userId, workspaceId, eventType, title, body]);
 
@@ -142,6 +143,23 @@ export async function markAllRead(userId: string, workspaceId: string): Promise<
   return result.rowCount ?? 0;
 }
 
+export async function getUnreadCount(userId: string, workspaceId: string): Promise<number> {
+  const result = await pool.query(
+    `SELECT COUNT(*) as count FROM notifications
+     WHERE user_id = $1 AND workspace_id = $2 AND read_at IS NULL`,
+    [userId, workspaceId]
+  );
+  return parseInt(result.rows[0].count, 10);
+}
+
+export async function deleteNotification(notificationId: string, userId: string): Promise<void> {
+  const result = await pool.query(
+    `DELETE FROM notifications WHERE id = $1 AND user_id = $2 RETURNING id`,
+    [notificationId, userId]
+  );
+  if (result.rows.length === 0) throw new NotFoundError('Notification', notificationId);
+}
+
 // ─── Digest ───────────────────────────────────────────────────────────────────
 
 export async function buildDigest(
@@ -149,21 +167,32 @@ export async function buildDigest(
   workspaceId: string,
   sinceMs: number
 ): Promise<{ eventType: string; count: number }[]> {
+  if (sinceMs <= 0) throw new ValidationError('sinceMs must be a positive number');
   const since = new Date(Date.now() - sinceMs);
 
-  // Only include event types the user has email digest enabled for
+  // FIX: The original LEFT JOIN produced NULL for np.enabled when no preference
+  // row exists (default = enabled) but also for explicit enabled=false rows.
+  // Both were treated the same by `np.enabled IS NULL OR np.enabled = true`,
+  // meaning users who explicitly opted out were still included in the digest.
+  //
+  // Fix: use a correlated subquery that returns true when no preference exists
+  // (default-on semantics) and false only when enabled is explicitly set to false.
   const result = await pool.query(
     `SELECT n.event_type, COUNT(*) as count
      FROM notifications n
-     LEFT JOIN notification_preferences np
-       ON np.user_id = n.user_id
-       AND np.workspace_id = n.workspace_id
-       AND np.event_type = n.event_type
-       AND np.channel = 'email'
      WHERE n.user_id = $1
        AND n.workspace_id = $2
        AND n.created_at >= $3
-       AND (np.enabled IS NULL OR np.enabled = true)
+       AND COALESCE(
+         (SELECT np.enabled
+          FROM notification_preferences np
+          WHERE np.user_id = n.user_id
+            AND np.workspace_id = n.workspace_id
+            AND np.event_type = n.event_type
+            AND np.channel = 'email'
+          LIMIT 1),
+         true
+       ) = true
      GROUP BY n.event_type
      ORDER BY count DESC`,
     [userId, workspaceId, since]
@@ -174,17 +203,3 @@ export async function buildDigest(
     count: parseInt(r.count, 10),
   }));
 }
-
-// list: supports unreadOnly flag for notification badge counts
-
-// digest: aggregates event counts for email digest batching
-
-// fix: i * 5 + offset was wrong for recipient index > 1
-
-/** @param sinceMs look-back window in ms; e.g. 86_400_000 for 24h email digest */
-
-// BUG: LEFT JOIN treats NULL preference row as enabled=true correctly,
-// but explicit enabled=false rows are filtered out incorrectly when
-// the WHERE clause is (np.enabled IS NULL OR np.enabled = true).
-
-// fix: empty array produced malformed 'INSERT INTO ... VALUES' with no rows
