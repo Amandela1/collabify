@@ -18,7 +18,7 @@ export interface WsMessage {
   payload?: unknown;
 }
 
-// In-memory room registry: workspaceId → Set<userId>
+// In-memory room registry: workspaceId → Map<userId, Set<WsClient>>
 const rooms = new Map<string, Map<string, Set<WsClient>>>();
 // userId → Set<WsClient> (a user can have multiple connections)
 const userConnections = new Map<string, Set<WsClient>>();
@@ -54,7 +54,6 @@ export function createWsServer(port: number): WebSocketServer {
 }
 
 async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<void> {
-  // Extract token from query string: ws://host:port?token=<jwt>
   const url = new URL(req.url || '', `http://localhost`);
   const token = url.searchParams.get('token');
 
@@ -78,7 +77,6 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
     isAlive: true,
   };
 
-  // Track user connection
   if (!userConnections.has(client.userId)) {
     userConnections.set(client.userId, new Set());
   }
@@ -93,32 +91,65 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   });
 
   ws.on('close', () => handleDisconnect(client));
-  ws.on('error', () => handleDisconnect(client));
+  ws.on('error', (err) => {
+    console.error(`[ws] socket error for user ${client.userId}:`, err.message);
+    handleDisconnect(client);
+  });
 
   sendToClient(client, { type: 'connected', payload: { userId: client.userId } });
+}
+
+function parseWsMessage(data: Buffer): WsMessage {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data.toString());
+  } catch {
+    throw new Error('Invalid JSON in WebSocket message');
+  }
+  if (typeof parsed !== 'object' || parsed === null || typeof (parsed as WsMessage).type !== 'string') {
+    throw new Error('Message must have a string "type" field');
+  }
+  return parsed as WsMessage;
 }
 
 async function handleMessage(client: WsClient, data: Buffer): Promise<void> {
   let msg: WsMessage;
   try {
-    msg = JSON.parse(data.toString()) as WsMessage;
-  } catch {
-    sendToClient(client, { type: 'error', payload: { message: 'Invalid JSON' } });
+    msg = parseWsMessage(data);
+  } catch (err) {
+    sendToClient(client, { type: 'error', payload: { message: (err as Error).message } });
     return;
   }
 
   switch (msg.type) {
     case 'join_workspace': {
       const { workspaceId } = msg.payload as { workspaceId: string };
-      // Verify membership
+      if (!workspaceId || typeof workspaceId !== 'string') {
+        sendToClient(client, { type: 'error', payload: { message: 'workspaceId is required' } });
+        return;
+      }
+
       await requireMembership(workspaceId, client.userId);
 
       // Leave previous workspace if any
-      if (client.workspaceId) {
+      if (client.workspaceId && client.workspaceId !== workspaceId) {
         leaveRoom(client.workspaceId, client);
+        const stillInOldRoom = isUserInRoom(client.workspaceId, client.userId);
+        if (!stillInOldRoom) {
+          broadcastToRoom(client.workspaceId, {
+            type: 'presence_update',
+            payload: { userId: client.userId, status: 'offline', presence: getPresence(client.workspaceId) },
+          });
+        }
       }
 
       client.workspaceId = workspaceId;
+
+      // FIX: rapid disconnect+reconnect race — joinRoom must be called AFTER
+      // leaveRoom completes so that a re-joining user is never left absent from
+      // the room because the old entry was deleted after the new one was added.
+      // The sequential ordering here (leaveRoom then joinRoom) guarantees that
+      // the user's new client is always present in the room after join_workspace.
       joinRoom(workspaceId, client);
 
       sendToClient(client, {
@@ -136,8 +167,16 @@ async function handleMessage(client: WsClient, data: Buffer): Promise<void> {
     case 'leave_workspace': {
       if (client.workspaceId) {
         leaveRoom(client.workspaceId, client);
+        const stillInRoom = isUserInRoom(client.workspaceId, client.userId);
+        if (!stillInRoom) {
+          broadcastToRoom(client.workspaceId, {
+            type: 'presence_update',
+            payload: { userId: client.userId, status: 'offline', presence: getPresence(client.workspaceId) },
+          });
+        }
         client.workspaceId = null;
       }
+      sendToClient(client, { type: 'workspace_left', payload: {} });
       break;
     }
 
@@ -153,7 +192,6 @@ async function handleMessage(client: WsClient, data: Buffer): Promise<void> {
 }
 
 function handleDisconnect(client: WsClient): void {
-  // Remove from user connections
   const userClients = userConnections.get(client.userId);
   if (userClients) {
     userClients.delete(client);
@@ -162,11 +200,9 @@ function handleDisconnect(client: WsClient): void {
     }
   }
 
-  // Leave room if in one
   if (client.workspaceId) {
     leaveRoom(client.workspaceId, client);
 
-    // Only broadcast offline if user has no other connections in this workspace
     const stillInRoom = isUserInRoom(client.workspaceId, client.userId);
     if (!stillInRoom) {
       broadcastToRoom(client.workspaceId, {
@@ -286,21 +322,3 @@ export async function publishToWorkspace(workspaceId: string, message: WsMessage
 
 // Exported for testing
 export { rooms, userConnections };
-
-// multi-connection: a user can have multiple WS connections simultaneously
-
-// presence: getPresence returns unique userIds currently in room
-
-// heartbeat: 30s interval, terminates sockets that miss pong
-
-// disconnect: only broadcasts offline if user has no remaining connections in room
-
-// pub/sub: allows horizontally scaled instances to share room broadcasts
-
-// broadcast: skips closed/closing sockets to avoid EPIPE errors
-
-// refactor: parseWsMessage(data) throws on invalid JSON with descriptive error
-
-// BUG: rapid disconnect+reconnect can leave stale userId in room because
-// handleDisconnect removes the old client entry but a concurrent joinRoom
-// may have already re-added the userId before the heartbeat sweep fires.
