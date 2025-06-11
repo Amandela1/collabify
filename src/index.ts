@@ -3,9 +3,10 @@ import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
 import compression from 'compression';
-import { initDb } from './shared/db';
+import { initDb, pool } from './shared/db';
 import { errorHandler } from './shared/middleware';
 import { rateLimitMiddleware } from './gateway/ratelimit';
+import { getRedis } from './shared/redis';
 import authRouter from './auth/router';
 import workspaceRouter from './workspace/router';
 
@@ -13,7 +14,10 @@ const app = express();
 
 // Security & utility middleware
 app.use(helmet());
-app.use(cors({ origin: process.env.CORS_ORIGIN || '*' }));
+app.use(cors({
+  origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*',
+  credentials: true,
+}));
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('combined'));
@@ -39,6 +43,32 @@ app.use('/api/workspaces', workspaceRouter);
 
 // Health check
 app.get('/health', (_req, res) => res.json({ status: 'ok', ts: Date.now() }));
+
+// Readiness probe: verify DB and Redis connectivity
+app.get('/ready', async (_req, res) => {
+  const checks: Record<string, string> = {};
+  let allOk = true;
+
+  try {
+    await pool.query('SELECT 1');
+    checks.postgres = 'ok';
+  } catch {
+    checks.postgres = 'error';
+    allOk = false;
+  }
+
+  try {
+    const redis = await getRedis();
+    await redis.ping();
+    checks.redis = 'ok';
+  } catch {
+    checks.redis = 'error';
+    allOk = false;
+  }
+
+  const status = allOk ? 200 : 503;
+  res.status(status).json({ status: allOk ? 'ready' : 'degraded', checks, ts: Date.now() });
+});
 
 // 404
 app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));

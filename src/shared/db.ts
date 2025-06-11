@@ -82,6 +82,12 @@ export async function initDb(): Promise<void> {
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS task_labels (
+      task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      PRIMARY KEY (task_id, label)
+    );
+
     CREATE TABLE IF NOT EXISTS comments (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -123,12 +129,31 @@ export async function initDb(): Promise<void> {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS workspace_invites (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      invited_by UUID NOT NULL REFERENCES users(id),
+      email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+      token_hash TEXT UNIQUE NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      accepted_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE (workspace_id, email)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_tasks_project_position ON tasks(project_id, position);
+    CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id) WHERE assignee_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date) WHERE due_date IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_activity_events_workspace ON activity_events(workspace_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_activity_events_task ON activity_events(task_id, created_at DESC) WHERE task_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_activity_events_idempotency ON activity_events(idempotency_key) WHERE idempotency_key IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(user_id, workspace_id) WHERE read_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens(user_id);
-    CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(task_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(task_id, created_at, id);
+    CREATE INDEX IF NOT EXISTS idx_workspace_invites_token ON workspace_invites(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_workspace_invites_email ON workspace_invites(email);
   `);
 
   // SQLite FTS5 for search
@@ -153,5 +178,3 @@ export async function closeDb(): Promise<void> {
   await pool.end();
   searchDb.close();
 }
-
-// chore: idleTimeoutMillis=30000, connectionTimeoutMillis=2000
