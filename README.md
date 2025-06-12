@@ -1,89 +1,183 @@
 # Collabify
 
-A real-time collaborative task manager built with TypeScript, Node.js, PostgreSQL, Redis, and SQLite FTS5.
+A production-ready real-time collaborative task management API built with Node.js, TypeScript, PostgreSQL, Redis, and SQLite.
 
 ## Architecture
 
-Six subsystems, each independently testable:
+```
+collabify/
+├── src/
+│   ├── auth/          JWT access + refresh token auth, profile management
+│   ├── workspace/     Workspaces, members, invites, projects, tasks, labels
+│   ├── activity/      Idempotent event log, cursor-paginated comments
+│   ├── search/        SQLite FTS5 full-text task search (porter stemmer)
+│   ├── notifications/ Per-channel preferences, dispatch, digest
+│   ├── realtime/      WebSocket server with presence + Redis pub/sub bridge
+│   ├── gateway/       Sliding-window rate limiter (Redis sorted sets)
+│   └── shared/        DB pool, Redis client, middleware, typed errors
+└── tests/             Jest test suites per subsystem
+```
 
-- **Auth** — JWT access tokens, rotating refresh tokens, token reuse detection
-- **Workspace** — Workspaces, projects, tasks, RBAC (owner/admin/member/viewer)
-- **Real-time** — WebSocket server with room management, presence, Redis pub/sub bridge
-- **Activity** — Event feed with idempotent recording, comment threads with cursor pagination
-- **Search** — SQLite FTS5 full-text search across tasks, with sync tracking
-- **Notifications** — Per-channel preferences, dispatch, digest aggregation
-- **Gateway** — Sliding-window rate limiter backed by Redis sorted sets
+**Storage:**
+- **PostgreSQL** — primary data store (users, workspaces, projects, tasks, comments, notifications)
+- **Redis** — sliding-window rate limiting, WebSocket pub/sub fan-out, session cache
+- **SQLite (FTS5)** — local full-text search index with porter stemmer
 
-## Stack
-
-- Runtime: Node.js 20, TypeScript 5.3
-- HTTP: Express 4
-- WebSocket: ws 8
-- Database: PostgreSQL 16 (primary), Redis 7 (sessions/pub-sub/cache), SQLite (FTS search)
-- Auth: jsonwebtoken, bcryptjs
-- Validation: zod
-- Tests: Jest, Supertest
-
-## Setup
+## Quick Start
 
 ```bash
-# Install
+# Install dependencies
 npm install
 
-# Database (requires Postgres + Redis running)
+# Configure environment
+cp .env.example .env
+# Edit .env with your credentials
+
+# Run database migrations
 npm run db:migrate
 
-# Development
+# Seed sample data (optional)
+npm run db:seed
+
+# Start development server
 npm run dev
 
-# Tests
-npm test
-
-# Build
-npm run build
+# Build and start production
+npm run build && npm start
 ```
-
-## Environment
-
-```
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=collabify
-DB_USER=collabify
-DB_PASSWORD=collabify
-REDIS_HOST=localhost
-REDIS_PORT=6379
-JWT_ACCESS_SECRET=<secret>
-JWT_REFRESH_SECRET=<secret>
-PORT=3000
-```
-
-## API Overview
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | /api/auth/register | Register user |
-| POST | /api/auth/login | Login |
-| POST | /api/auth/refresh | Rotate refresh token |
-| POST | /api/auth/logout | Revoke session |
-| POST | /api/workspaces | Create workspace |
-| POST | /api/workspaces/:id/members | Add member |
-| PATCH | /api/workspaces/:id/members/:uid | Update role |
-| POST | /api/workspaces/:id/projects | Create project |
-| GET | /api/workspaces/:id/projects | List projects |
-| POST | /api/workspaces/projects/:id/tasks | Create task |
-| GET | /api/workspaces/projects/:id/tasks | List tasks |
-| PATCH | /api/workspaces/projects/:id/tasks/:tid | Update task |
-| PUT | /api/workspaces/projects/:id/tasks/reorder | Reorder tasks |
-
-WebSocket: `ws://host:3001?token=<jwt>`
-
-Send `{ "type": "join_workspace", "payload": { "workspaceId": "..." } }` to enter a room.
-
 
 ## Environment Variables
-DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, REDIS_HOST, REDIS_PORT, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, PORT
 
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `3000` | HTTP server port |
+| `NODE_ENV` | `development` | Environment |
+| `CORS_ORIGIN` | `*` | Comma-separated allowed origins |
+| `DB_HOST` | `localhost` | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_NAME` | `collabify` | Database name |
+| `DB_USER` | `collabify` | Database user |
+| `DB_PASSWORD` | `collabify` | Database password |
+| `REDIS_URL` | `redis://localhost:6379` | Redis connection URL |
+| `JWT_ACCESS_SECRET` | dev-only | Access token signing secret |
+| `JWT_REFRESH_SECRET` | dev-only | Refresh token signing secret |
+| `SQLITE_PATH` | `./search.db` | SQLite file path |
 
-## Silver Task Bug Targets
-Inline BUG comments mark the 7 known bug targets for Silver task authoring.
+## API Reference
+
+### Auth — `/api/auth`
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `POST` | `/register` | No | Register new user |
+| `POST` | `/login` | No | Login, get tokens |
+| `POST` | `/refresh` | No | Rotate refresh token |
+| `POST` | `/logout` | Yes | Revoke session |
+| `GET` | `/me` | Yes | Get profile |
+| `PATCH` | `/me` | Yes | Update display name / avatar |
+| `POST` | `/me/change-password` | Yes | Change password (invalidates all sessions) |
+
+### Workspaces — `/api/workspaces`
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/` | Create workspace |
+| `GET` | `/` | List my workspaces |
+| `GET` | `/:id` | Get workspace |
+| `PATCH` | `/:id` | Update workspace name |
+
+### Members
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/:id/members` | List members |
+| `POST` | `/:id/members` | Add member by userId |
+| `PATCH` | `/:id/members/:userId` | Update member role |
+| `DELETE` | `/:id/members/:userId` | Remove member |
+
+### Invites
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/:id/invites` | Create invite link |
+| `GET` | `/:id/invites` | List pending invites |
+| `DELETE` | `/:id/invites/:inviteId` | Revoke invite |
+| `POST` | `/invites/:token/accept` | Accept invite |
+
+### Projects
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/:wsId/projects` | Create project |
+| `GET` | `/:wsId/projects` | List projects (`?includeArchived=true`) |
+| `GET` | `/:wsId/projects/:id` | Get project |
+| `PATCH` | `/:wsId/projects/:id` | Update name/description/status |
+
+### Tasks
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/:wsId/projects/:pId/tasks` | Create task |
+| `GET` | `/:wsId/projects/:pId/tasks` | List tasks (`?status=&assigneeId=`) |
+| `GET` | `/:wsId/projects/:pId/tasks/:id` | Get task |
+| `PATCH` | `/:wsId/projects/:pId/tasks/:id` | Update task |
+| `DELETE` | `/:wsId/projects/:pId/tasks/:id` | Delete task |
+| `POST` | `/:wsId/projects/:pId/tasks/reorder` | Reorder tasks |
+
+### Task Labels
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `.../tasks/:id/labels` | List labels |
+| `PUT` | `.../tasks/:id/labels/:label` | Add label |
+| `DELETE` | `.../tasks/:id/labels/:label` | Remove label |
+
+## WebSocket
+
+Connect: `ws://host:3001?token=<access_token>`
+
+**Client → Server:**
+```json
+{ "type": "join_workspace", "payload": { "workspaceId": "..." } }
+{ "type": "leave_workspace" }
+{ "type": "ping" }
+```
+
+**Server → Client:**
+```json
+{ "type": "connected", "payload": { "userId": "..." } }
+{ "type": "workspace_joined", "payload": { "workspaceId": "...", "presence": ["userId1", ...] } }
+{ "type": "presence_update", "payload": { "userId": "...", "status": "online|offline", "presence": [...] } }
+{ "type": "pong" }
+{ "type": "error", "payload": { "message": "..." } }
+```
+
+## Rate Limiting
+
+All endpoints share a sliding-window limiter backed by Redis sorted sets:
+- **Global:** 300 requests/min per IP
+- **Auth endpoints:** 20 requests/min per IP
+
+Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`.
+
+## Testing
+
+```bash
+npm test                     # All test suites
+npm run test:auth            # Auth tests
+npm run test:workspace       # Workspace/RBAC/task tests
+npm run test:realtime        # WebSocket tests
+npm run test:activity        # Activity log/comment tests
+npm run test:search          # FTS5 search tests
+npm run test:notifications   # Notification tests
+npm run test:gateway         # Rate limiter tests
+```
+
+## Roles & Permissions
+
+| Action | owner | admin | member | viewer |
+|---|---|---|---|---|
+| Create/update workspace | ✅ | ✅ | ❌ | ❌ |
+| Invite/remove members | ✅ | ✅ | ❌ | ❌ |
+| Create/update projects | ✅ | ✅ | ✅ | ❌ |
+| Create/update/delete tasks | ✅ | ✅ | ✅ | ❌ |
+| Comment | ✅ | ✅ | ✅ | ❌ |
+| Read-only access | ✅ | ✅ | ✅ | ✅ |
+
+## Health & Observability
+
+- `GET /health` — liveness probe (always 200)
+- `GET /ready` — readiness probe (checks Postgres + Redis connectivity)
