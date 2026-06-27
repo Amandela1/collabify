@@ -15,8 +15,7 @@
     "test:search": "jest --testPathPattern=tests/search --runInBand --forceExit",
     "test:notifications": "jest --testPathPattern=tests/notifications --runInBand --forceExit",
     "test:gateway": "jest --testPathPattern=tests/gateway --runInBand --forceExit",
-    "db:migrate": "ts-node scripts/migrate.ts",
-    "db:seed": "ts-node scripts/seed.ts"
+    "db:migrate": "ts-node scripts/migrate.ts"
   },
   "dependencies": {
     "bcryptjs": "2.4.3",

@@ -1,6 +1,37 @@
 # Collabify
 
+[![Node.js](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
+[![Tests](https://img.shields.io/badge/tests-Jest-99424F?logo=jest&logoColor=white)](./tests)
+
 A production-ready real-time collaborative task management API built with Node.js, TypeScript, PostgreSQL, Redis, and SQLite.
+
+## Highlights
+
+- **Multi-tenant workspaces** with role-based access (owner, admin, member, viewer)
+- **Real-time presence** over WebSockets with Redis pub/sub fan-out
+- **Full-text search** via SQLite FTS5 with Porter stemmer
+- **JWT auth** with refresh token rotation and session invalidation
+- **Rate limiting** using Redis sorted-set sliding windows
+- **Idempotent activity log** with cursor-paginated comments
+- **Per-channel notifications** with user preferences and digest support
+- **Health & readiness probes** for container orchestration
+- **Comprehensive test suites** covering auth, workspace RBAC, search, notifications, and gateway
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Runtime | Node.js 20, TypeScript 5 |
+| API | Express, Zod validation, Helmet, CORS |
+| Data | PostgreSQL (primary), Redis (cache/pub-sub/rate limits), SQLite FTS5 (search) |
+| Real-time | WebSockets (`ws`), Redis pub/sub |
+| Auth | JWT access + refresh tokens, bcrypt |
+| Testing | Jest, Supertest |
+| DevOps | Docker, Docker Compose |
 
 ## Architecture
 
@@ -25,24 +56,40 @@ collabify/
 
 ## Quick Start
 
+### Option A — Docker Compose (recommended)
+
 ```bash
+# Start PostgreSQL + Redis
+docker compose up -d
+
 # Install dependencies
 npm install
 
 # Configure environment
 cp .env.example .env
-# Edit .env with your credentials
 
 # Run database migrations
 npm run db:migrate
 
-# Seed sample data (optional)
-npm run db:seed
-
 # Start development server
 npm run dev
+```
 
-# Build and start production
+API: `http://localhost:3000` · WebSocket: `ws://localhost:3001`
+
+### Option B — Manual setup
+
+```bash
+npm install
+cp .env.example .env
+# Edit .env with your PostgreSQL and Redis credentials
+npm run db:migrate
+npm run dev
+```
+
+### Production build
+
+```bash
 npm run build && npm start
 ```
 
